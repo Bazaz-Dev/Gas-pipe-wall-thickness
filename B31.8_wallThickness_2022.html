@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASME B31.8 Wall Thickness Calculator</title>
+
+  <style>
+    /* ─── Design Tokens ─────────────────────────────────────────── */
+    :root {
+      --steel:       #1B2B3A;   /* near-black navy — pipeline steel */
+      --midnight:    #0F1B27;
+      --signal:      #F0A500;   /* amber — engineering warning / highlight */
+      --signal-dim:  #7A5300;
+      --pass:        #1FA363;
+      --fail:        #D94040;
+      --warn:        #E07B25;
+      --surface:     #F5F7FA;
+      --card:        #FFFFFF;
+      --border:      #D4DAE4;
+      --text-main:   #1B2B3A;
+      --text-sub:    #5A6A7A;
+      --text-code:   #2C5364;
+      --input-bg:    #FAFBFD;
+      --input-focus: #EDF3FF;
+      --radius:      6px;
+      --radius-lg:   10px;
+      --shadow:      0 2px 8px rgba(15,27,39,.08);
+      --shadow-lg:   0 6px 24px rgba(15,27,39,.13);
+      --font-main:   'Inter', system-ui, sans-serif;
+      --font-mono:   'JetBrains Mono', 'Fira Mono', monospace;
+    }
+
+    /* ─── Reset ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-main);
+      background: var(--surface);
+      color: var(--text-main);
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ─── Header ─────────────────────────────────────────────────── */
+    .header {
+      background: var(--midnight);
+      color: #fff;
+      padding: 0;
+      position: relative;
+      overflow: hidden;
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 24px 24px;
+      position: relative;
+      z-index: 1;
+    }
+    .header-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--signal);
+      color: var(--midnight);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 3px;
+      margin-bottom: 10px;
+    }
+    .header h1 {
+      font-size: clamp(18px, 3vw, 26px);
+      font-weight: 700;
+      letter-spacing: -.01em;
+      line-height: 1.2;
+      color: #fff;
+    }
+    .header-sub {
+      font-size: 13px;
+      color: #8DA4B8;
+      margin-top: 6px;
+      max-width: 640px;
+    }
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .meta-chip {
+      font-size: 11px;
+      color: #6A8AA4;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .meta-chip svg { flex-shrink: 0; }
+    /* decorative pipeline graphic */
+    .header-deco {
+      position: absolute;
+      right: -20px;
+      top: 50%;
+      transform: translateY(-50%);
+      opacity: .06;
+      pointer-events: none;
+    }
+    .disclaimer-bar {
+      background: #1A2F42;
+      border-top: 1px solid #243C52;
+      padding: 7px 24px;
+    }
+    .disclaimer-bar p {
+      max-width: 960px;
+      margin: 0 auto;
+      font-size: 11px;
+      color: #5A7A94;
+    }
+    .disclaimer-bar strong { color: var(--signal); }
+
+    /* ─── Layout ─────────────────────────────────────────────────── */
+    .main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 680px) {
+      .main { grid-template-columns: 1fr; padding: 16px 12px 40px; }
+    }
+    .col-left  { display: flex; flex-direction: column; gap: 20px; }
+    .col-right { display: flex; flex-direction: column; gap: 20px; }
+
+    /* ─── Cards ──────────────────────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      background: #F9FAFB;
+    }
+    .card-header-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius);
+      background: var(--steel);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .card-header-icon svg { color: var(--signal); }
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--steel);
+    }
+    .card-section-label {
+      font-size: 10px;
+      color: var(--text-sub);
+      margin-left: auto;
+    }
+    .card-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+
+    /* ─── Form Rows ──────────────────────────────────────────────── */
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: end;
+    }
+    label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-main);
+    }
+    label span.unit {
+      font-weight: 400;
+      color: var(--text-sub);
+      font-size: 11px;
+      margin-left: 3px;
+    }
+    label span.ref {
+      font-size: 10px;
+      color: #8090A4;
+      font-style: italic;
+      display: block;
+      margin-top: 1px;
+    }
+    input[type="number"],
+    input[type="text"],
+    select {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--input-bg);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-main);
+      transition: border-color .15s, background .15s, box-shadow .15s;
+      appearance: auto;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: #4A90D9;
+      background: var(--input-focus);
+      box-shadow: 0 0 0 3px rgba(74,144,217,.12);
+    }
+    input.readonly-out {
+      background: #EEF2F8;
+      border-color: #C8D0DE;
+      color: var(--text-code);
+      font-weight: 600;
+      cursor: default;
+    }
+    input.readonly-out:focus { box-shadow: none; }
+
+    /* unit badge next to select */
+    .input-with-unit { display: flex; gap: 0; }
+    .input-with-unit input,
+    .input-with-unit select { border-radius: var(--radius) 0 0 var(--radius); flex: 1; }
+    .unit-badge {
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      background: #EEF0F5;
+      border: 1.5px solid var(--border);
+      border-left: none;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      font-size: 11px;
+      color: var(--text-sub);
+      white-space: nowrap;
+      font-family: var(--font-mono);
+    }
+
+    /* ─── Divider ─────────────────────────────────────────────────── */
+    .divider { border: none; border-top: 1px dashed var(--border); margin: 2px 0; }
+
+    /* ─── Calculate Button ───────────────────────────────────────── */
+    .btn-calc {
+      width: 100%;
+      height: 44px;
+      background: var(--steel);
+      color: var(--signal);
+      border: none;
+      border-radius: var(--radius);
+      font-family: var(--font-main);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background .15s, transform .1s, box-shadow .15s;
+      box-shadow: var(--shadow);
+    }
+    .btn-calc:hover { background: #253C51; box-shadow: var(--shadow-lg); }
+    .btn-calc:active { transform: scale(.98); }
+
+    /* ─── Result Panel ───────────────────────────────────────────── */
+    .result-display {
+      border-radius: var(--radius);
+      border: 2px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: border-color .3s, background .3s;
+    }
+    .result-display.pass  { border-color: var(--pass); background: #F0FBF5; }
+    .result-display.fail  { border-color: var(--fail); background: #FDF2F2; }
+    .result-display.warn  { border-color: var(--warn); background: #FEF7ED; }
+    .result-display.idle  { border-color: var(--border); background: #F7F9FC; }
+
+    .result-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .result-display.pass .result-icon  { background: #D4F3E4; }
+    .result-display.fail .result-icon  { background: #F9D6D6; }
+    .result-display.warn .result-icon  { background: #FDE8C8; }
+    .result-display.idle .result-icon  { background: #E8ECF4; }
+
+    .result-label { font-size: 11px; color: var(--text-sub); font-weight: 500; margin-bottom: 2px; }
+    .result-value { font-family: var(--font-mono); font-size: 22px; font-weight: 700; color: var(--steel); }
+    .result-unit  { font-size: 13px; color: var(--text-sub); margin-left: 4px; }
+    .result-status { margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    .result-display.pass .result-status { color: var(--pass); }
+    .result-display.fail .result-status { color: var(--fail); }
+    .result-display.warn .result-status { color: var(--warn); }
+
+    /* ─── Intermediate Values ────────────────────────────────────── */
+    .calc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .calc-cell {
+      background: #F5F7FA;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+    }
+    .calc-cell-label { font-size: 10px; color: var(--text-sub); }
+    .calc-cell-value { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--text-code); }
+    .calc-cell-ref   { font-size: 9px; color: #98A8B8; margin-top: 2px; font-style: italic; }
+
+    /* ─── Formula Box ────────────────────────────────────────────── */
+    .formula-box {
+      background: #0F1B27;
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      border-left: 3px solid var(--signal);
+    }
+    .formula-label { font-size: 10px; color: var(--signal); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+    .formula-text  { font-family: var(--font-mono); font-size: 12px; color: #C8DCF0; line-height: 1.8; }
+    .formula-text em { color: var(--signal); font-style: normal; }
+
+    /* ─── Design Factor Table ────────────────────────────────────── */
+    .ref-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .ref-table th {
+      background: var(--steel);
+      color: var(--signal);
+      padding: 6px 10px;
+      text-align: left;
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+    .ref-table td { padding: 6px 10px; border-bottom: 1px solid #E8EDF4; vertical-align: top; }
+    .ref-table tr:last-child td { border-bottom: none; }
+    .ref-table tr:nth-child(even) td { background: #F7F9FC; }
+    .ref-table td:nth-child(2) { font-family: var(--font-mono); font-weight: 600; color: var(--steel); text-align: center; }
+    .table-caption { font-size: 10px; color: var(--text-sub); margin-top: 6px; font-style: italic; }
+
+    /* ─── Copy / Export Button ───────────────────────────────────── */
+    .btn-row { display: flex; gap: 8px; }
+    .btn-sm {
+      flex: 1;
+      height: 34px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      background: #fff;
+      font-family: var(--font-main);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background .15s, border-color .15s;
+    }
+    .btn-sm:hover { background: #F0F4F9; border-color: #B0BAC8; }
+    .btn-sm.primary-sm { background: var(--steel); color: var(--signal); border-color: var(--steel); }
+    .btn-sm.primary-sm:hover { background: #253C51; }
+
+    /* ─── Summary Textarea ───────────────────────────────────────── */
+    .summary-area {
+      width: 100%;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.7;
+      color: var(--text-code);
+      background: #F5F7FA;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      resize: vertical;
+      min-height: 180px;
+    }
+
+    /* ─── Footer ─────────────────────────────────────────────────── */
+    footer {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 12px 24px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: #8090A4;
+    }
+    footer a { color: #5A80A4; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    /* ─── Validation State ───────────────────────────────────────── */
+    input.invalid { border-color: var(--fail); background: #FFF8F8; }
+    .field-error { font-size: 10px; color: var(--fail); margin-top: 2px; display: none; }
+    input.invalid + .field-error { display: block; }
+
+    /* ─── Print ──────────────────────────────────────────────────── */
+    @media print {
+      body { background: #fff; }
+      .btn-calc, .btn-row, .header-deco { display: none; }
+      .card { break-inside: avoid; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ══ HEADER ══════════════════════════════════════════════════ -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="header-badge">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+          <rect width="10" height="10" rx="2" fill="currentColor" opacity=".3"/>
+          <path d="M2 5h6M5 2v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        Open Source · Free · Offline
+      </div>
+      <h1>ASME B31.8 Gas Pipeline<br>Wall Thickness Calculator</h1>
+      <p class="header-sub">
+        Minimum required wall thickness for onshore gas pipeline systems —
+        Hoop stress design per ASME B31.8 §841.1.1, Eq. (1).
+      </p>
+      <div class="header-meta">
+        <span class="meta-chip">
+          <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2"/><path d="M6 4v2.5l1.5 1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          ASME B31.8 · 2022 Edition
+        </span>
+        <span class="meta-chip">
+          <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><rect x="1" y="2" width="10" height="8" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M4 6h4M4 8h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          §841.1.1 · Table 841.1.6-1
+        </span>
+        <span class="meta-chip">
+          <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><path d="M6 1a5 5 0 100 10A5 5 0 006 1z" stroke="currentColor" stroke-width="1.2"/><path d="M4 6l1.5 1.5L8 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Platform-independent · No install required
+        </span>
+      </div>
+
+      <!-- decorative pipeline cross-section -->
+      <svg class="header-deco" width="200" height="200" viewBox="0 0 200 200" fill="none">
+        <circle cx="100" cy="100" r="90" stroke="white" stroke-width="18"/>
+        <circle cx="100" cy="100" r="60" stroke="white" stroke-width="4"/>
+        <circle cx="100" cy="100" r="6" fill="white"/>
+      </svg>
+    </div>
+    <div class="disclaimer-bar">
+      <p><strong>⚠ Disclaimer:</strong> This tool is provided for informational and preliminary design purposes only.
+        All results must be independently verified by a qualified engineer against the current edition of ASME B31.8.
+        The tool is not a substitute for professional engineering judgement.
+        Derived from training knowledge of ASME B31.8-2022; no ASME B31.8 PDF was available in the project library for independent verification.
+      </p>
+    </div>
+  </header>
+
+  <!-- ══ MAIN GRID ════════════════════════════════════════════════ -->
+  <main class="main">
+
+    <!-- ── LEFT COLUMN ────────────────────────────────────────── -->
+    <div class="col-left">
+
+      <!-- INPUT CARD -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-header-icon">
+            <svg width="14" height="14" fill="none" viewBox="0 0 14 14">
+              <rect x="1" y="1" width="12" height="12" rx="2" stroke="#F0A500" stroke-width="1.4"/>
+              <path d="M4 7h6M4 4h6M4 10h3" stroke="#F0A500" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <span class="card-title">Input Parameters</span>
+          <span class="card-section-label">§841.1.1</span>
+        </div>
+        <div class="card-body">
+
+          <!-- OD -->
+          <div class="field">
+            <label>Nominal Outside Diameter <span class="unit">(in)</span>
+              <span class="ref">Pipe OD — use nominal pipe size</span>
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="inOD" value="32" min="0.1" step="0.125" />
+              <span class="unit-badge">in</span>
+            </div>
+          </div>
+
+          <!-- Design Pressure -->
+          <div class="field">
+            <label>Internal Design Pressure, P <span class="unit">(bar)</span>
+              <span class="ref">§805.2.1 — Maximum allowable operating pressure (MAOP) or design pressure</span>
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="inP" value="139" min="0" step="0.1" />
+              <span class="unit-badge">bar</span>
+            </div>
+          </div>
+
+          <!-- SMYS -->
+          <div class="field">
+            <label>Specified Min. Yield Strength, S <span class="unit">(psi)</span>
+              <span class="ref">§841.1.1 — From pipe material specification (e.g., API 5L)</span>
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="inSMYS" value="65000" min="1000" step="1000" />
+              <span class="unit-badge">psi</span>
+            </div>
+          </div>
+
+          <!-- Design Factor -->
+          <div class="field">
+            <label>Design Factor, F
+              <span class="ref">§841.1.6 &amp; Table 841.1.6-1 — depends on location class</span>
+            </label>
+            <select id="inF">
+              <option value="0.72">0.72 — Location Class 1, Division 2</option>
+              <option value="0.80">0.80 — Location Class 1, Div. 2 (offshore gathering, §841.1.1-c)</option>
+              <option value="0.60">0.60 — Location Class 2</option>
+              <option value="0.50">0.50 — Location Class 3</option>
+              <option value="0.40">0.40 — Location Class 4</option>
+            </select>
+          </div>
+
+          <!-- Joint Factor E -->
+          <div class="field">
+            <label>Longitudinal Joint Factor, E
+              <span class="ref">§841.1.7 &amp; Table 841.1.7-1 — weld seam type</span>
+            </label>
+            <select id="inE">
+              <option value="1.0">1.0 — Seamless / SAW / ERW (qualified)</option>
+              <option value="0.8">0.8 — ERW (pre-1970 or unqualified)</option>
+              <option value="0.6">0.6 — Furnace butt welded</option>
+            </select>
+          </div>
+
+          <!-- Temperature Derating T -->
+          <div class="field">
+            <label>Temperature Derating Factor, T
+              <span class="ref">§841.1.8 &amp; Table 841.1.8-1</span>
+            </label>
+            <select id="inT">
+              <option value="1.000">1.000 — T ≤ 250°F (121°C)</option>
+              <option value="0.967">0.967 — T = 300°F (149°C)</option>
+              <option value="0.933">0.933 — T = 350°F (177°C)</option>
+              <option value="0.900">0.900 — T = 400°F (204°C)</option>
+              <option value="0.867">0.867 — T = 450°F (232°C)</option>
+            </select>
+          </div>
+
+          <hr class="divider" />
+
+          <!-- Corrosion Allowance -->
+          <div class="field">
+            <label>Corrosion Allowance, CA <span class="unit">(mm)</span>
+              <span class="ref">Additional thickness for corrosion service life — not explicitly in B31.8 formula but standard practice</span>
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="inCA" value="3.0" min="0" step="0.5" />
+              <span class="unit-badge">mm</span>
+            </div>
+          </div>
+
+          <!-- Mill Tolerance -->
+          <div class="field">
+            <label>Mill Tolerance, MT <span class="unit">(%)</span>
+              <span class="ref">Negative mill tolerance per API 5L / ASME B36.10M — typically 12.5%</span>
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="inMT" value="12.5" min="0" max="20" step="0.5" />
+              <span class="unit-badge">%</span>
+            </div>
+          </div>
+
+          <!-- Furnished wall thickness (optional check) -->
+          <div class="field">
+            <label>Furnished / Selected Wall Thickness <span class="unit">(mm)</span>
+              <span class="ref">Enter the actual pipe schedule thickness for adequacy check (optional)</span>
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="inTnom" value="" min="0" step="0.1" placeholder="e.g. 25.4" />
+              <span class="unit-badge">mm</span>
+            </div>
+          </div>
+
+          <!-- Calculate -->
+          <button class="btn-calc" onclick="calculate()">
+            <svg width="16" height="16" fill="none" viewBox="0 0 16 16">
+              <rect x="1" y="1" width="14" height="14" rx="3" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M5 8h6M8 5v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            Calculate Wall Thickness
+          </button>
+
+        </div>
+      </div><!-- /INPUT CARD -->
+
+      <!-- FORMULA CARD -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-header-icon">
+            <svg width="14" height="14" fill="none" viewBox="0 0 14 14">
+              <path d="M2 12L5 2M9 2l3 10M3.5 8h7" stroke="#F0A500" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <span class="card-title">Governing Equation</span>
+          <span class="card-section-label">§841.1.1 Eq.(1)</span>
+        </div>
+        <div class="card-body">
+          <div class="formula-box">
+            <div class="formula-label">ASME B31.8 §841.1.1 — Hoop Stress Design</div>
+            <div class="formula-text">
+              <em>t</em> = (<em>P</em> × <em>D</em>) / (2 × <em>S</em> × <em>F</em> × <em>E</em> × <em>T</em>)<br/>
+              <em>t<sub>req</sub></em> = <em>t</em> + CA<br/>
+              <em>t<sub>nominal</sub></em> = <em>t<sub>req</sub></em> / (1 − MT/100)
+            </div>
+          </div>
+          <div style="font-size:11px; color:var(--text-sub); line-height:1.7;">
+            <strong>Where:</strong><br/>
+            P = Design pressure (psi) · D = Outside diameter (in)<br/>
+            S = SMYS (psi) · F = Design factor · E = Joint factor · T = Temp. factor<br/>
+            CA = Corrosion allowance · MT = Mill tolerance (%)<br/>
+            <em>Units note: P input in bar is converted to psi internally (1 bar = 14.5038 psi).</em>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /col-left -->
+
+    <!-- ── RIGHT COLUMN ───────────────────────────────────────── -->
+    <div class="col-right">
+
+      <!-- RESULTS CARD -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-header-icon">
+            <svg width="14" height="14" fill="none" viewBox="0 0 14 14">
+              <circle cx="7" cy="7" r="5.5" stroke="#F0A500" stroke-width="1.4"/>
+              <path d="M4.5 7l1.8 1.8 3.2-3.6" stroke="#F0A500" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <span class="card-title">Results</span>
+        </div>
+        <div class="card-body">
+
+          <!-- hoop stress wall thickness -->
+          <div>
+            <div class="result-label">Pressure Wall Thickness  <em style="font-size:10px;color:#7A8A9A;">(B31.8 Eq.1 only)</em></div>
+            <div class="result-display idle" id="res-hoop">
+              <div class="result-icon">📐</div>
+              <div>
+                <div class="result-label">t (hoop)</div>
+                <div><span class="result-value" id="out-t-hoop">—</span><span class="result-unit">mm</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- t_req with CA -->
+          <div>
+            <div class="result-label">Required Wall Thickness <em style="font-size:10px;color:#7A8A9A;">(+ corrosion allowance)</em></div>
+            <div class="result-display idle" id="res-req">
+              <div class="result-icon">📏</div>
+              <div>
+                <div class="result-label">t<sub>req</sub> = t + CA</div>
+                <div><span class="result-value" id="out-t-req">—</span><span class="result-unit">mm</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- t_nominal with mill tol -->
+          <div>
+            <div class="result-label">Minimum Nominal Wall Thickness <em style="font-size:10px;color:#7A8A9A;">(after mill tolerance)</em></div>
+            <div class="result-display idle" id="res-nom">
+              <div class="result-icon">🔩</div>
+              <div>
+                <div class="result-label">t<sub>nom</sub> = t<sub>req</sub> / (1 − MT)</div>
+                <div><span class="result-value" id="out-t-nom">—</span><span class="result-unit">mm</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- adequacy check -->
+          <div id="block-check" style="display:none;">
+            <div class="result-label">Furnished Thickness Adequacy Check</div>
+            <div class="result-display idle" id="res-check">
+              <div class="result-icon" id="check-icon">⚖️</div>
+              <div>
+                <div class="result-label">t<sub>furnished</sub> vs t<sub>nom</sub></div>
+                <div><span class="result-value" id="out-uc">—</span><span class="result-unit">U/R</span></div>
+              </div>
+              <div class="result-status" id="check-status">—</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- INTERMEDIATE CARD -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-header-icon">
+            <svg width="14" height="14" fill="none" viewBox="0 0 14 14">
+              <path d="M2 2h10v10H2z" stroke="#F0A500" stroke-width="1.3" stroke-linejoin="round"/>
+              <path d="M5 2v10M2 5h3M2 8h3" stroke="#F0A500" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <span class="card-title">Intermediate Values</span>
+          <span class="card-section-label">Unit conversion trace</span>
+        </div>
+        <div class="card-body">
+          <div class="calc-grid">
+            <div class="calc-cell">
+              <div class="calc-cell-label">P (converted)</div>
+              <div class="calc-cell-value" id="ic-P">—</div>
+              <div class="calc-cell-ref">psi  [1 bar = 14.5038 psi]</div>
+            </div>
+            <div class="calc-cell">
+              <div class="calc-cell-label">D (OD)</div>
+              <div class="calc-cell-value" id="ic-D">—</div>
+              <div class="calc-cell-ref">in (as entered)</div>
+            </div>
+            <div class="calc-cell">
+              <div class="calc-cell-label">S (SMYS)</div>
+              <div class="calc-cell-value" id="ic-S">—</div>
+              <div class="calc-cell-ref">psi (as entered)</div>
+            </div>
+            <div class="calc-cell">
+              <div class="calc-cell-label">2·S·F·E·T</div>
+              <div class="calc-cell-value" id="ic-denom">—</div>
+              <div class="calc-cell-ref">psi denominator</div>
+            </div>
+            <div class="calc-cell">
+              <div class="calc-cell-label">P·D (numerator)</div>
+              <div class="calc-cell-value" id="ic-num">—</div>
+              <div class="calc-cell-ref">psi·in</div>
+            </div>
+            <div class="calc-cell">
+              <div class="calc-cell-label">t (inches)</div>
+              <div class="calc-cell-value" id="ic-t-in">—</div>
+              <div class="calc-cell-ref">in  [×25.4 → mm]</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DESIGN FACTOR TABLE -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-header-icon">
+            <svg width="14" height="14" fill="none" viewBox="0 0 14 14">
+              <rect x="1" y="3" width="12" height="8" rx="1.5" stroke="#F0A500" stroke-width="1.3"/>
+              <path d="M4 3V2M10 3V2M1 6h12" stroke="#F0A500" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <span class="card-title">Design Factor Reference</span>
+          <span class="card-section-label">Table 841.1.6-1</span>
+        </div>
+        <div class="card-body">
+          <table class="ref-table">
+            <thead>
+              <tr><th>Location Class</th><th>F</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Class 1, Div. 1</td><td>0.80</td><td>Offshore, sparsely populated — with hydrostatic test to ≥1.25 × MAOP</td></tr>
+              <tr><td>Class 1, Div. 2</td><td>0.72</td><td>Sparsely populated — standard onshore gathering / transmission</td></tr>
+              <tr><td>Class 2</td><td>0.60</td><td>Moderate population density (suburban fringes)</td></tr>
+              <tr><td>Class 3</td><td>0.50</td><td>Residential / commercial suburban areas</td></tr>
+              <tr><td>Class 4</td><td>0.40</td><td>Dense urban / high-rise areas</td></tr>
+            </tbody>
+          </table>
+          <p class="table-caption">Source: ASME B31.8-2022, Table 841.1.6-1 — Location class is defined per §840.</p>
+        </div>
+      </div>
+
+      <!-- SUMMARY / EXPORT CARD -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-header-icon">
+            <svg width="14" height="14" fill="none" viewBox="0 0 14 14">
+              <rect x="2" y="1" width="10" height="12" rx="1.5" stroke="#F0A500" stroke-width="1.3"/>
+              <path d="M4 5h6M4 7h6M4 9h3" stroke="#F0A500" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <span class="card-title">Calculation Summary</span>
+        </div>
+        <div class="card-body">
+          <textarea class="summary-area" id="summary" readonly placeholder="Run the calculation to generate a printable summary…"></textarea>
+          <div class="btn-row">
+            <button class="btn-sm" onclick="copySummary()">
+              <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><rect x="3" y="3" width="8" height="8" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M1 9V1h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              Copy
+            </button>
+            <button class="btn-sm" onclick="window.print()">
+              <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><path d="M3 1h6v3H3z" stroke="currentColor" stroke-width="1.2"/><path d="M1 4h10v5H1z" stroke="currentColor" stroke-width="1.2"/><path d="M3 9h6v2H3z" stroke="currentColor" stroke-width="1.2"/></svg>
+              Print
+            </button>
+            <button class="btn-sm primary-sm" onclick="calculate()">
+              <svg width="12" height="12" fill="none" viewBox="0 0 12 12"><path d="M6 1v5M9 4L6 1 3 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M1 9v2h10V9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              Recalculate
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /col-right -->
+
+  </main><!-- /main -->
+
+  <footer>
+    <span>ASME B31.8 Wall Thickness Calculator · Open Source · Offline-capable</span>
+    <span>Developed by M.B. (BazzazNobari@Yahoo.com) · Enhanced 2025</span>
+  </footer>
+
+  <!-- ══ JAVASCRIPT ════════════════════════════════════════════════ -->
+  <script>
+    /* ── Helpers ─────────────────────────────────────────── */
+    const $ = id => document.getElementById(id);
+    const fmt = (v, dp=3) => isNaN(v) || !isFinite(v) ? '—' : v.toFixed(dp);
+
+    function setResult(cardId, icon, emoji, stateClass, statusText) {
+      const card = $(cardId);
+      card.className = 'result-display ' + stateClass;
+      const iconEl = card.querySelector('.result-icon');
+      if (iconEl) iconEl.textContent = emoji;
+      const statEl = card.querySelector('.result-status');
+      if (statEl) statEl.textContent = statusText;
+    }
+
+    /* ── Core Calculation ────────────────────────────────── */
+    function calculate() {
+      // ── Read inputs ──
+      const D    = parseFloat($('inOD').value)    || 0;   // in
+      const Pbar = parseFloat($('inP').value)     || 0;   // bar
+      const SMYS = parseFloat($('inSMYS').value)  || 0;   // psi
+      const F    = parseFloat($('inF').value)     || 0.72;
+      const E    = parseFloat($('inE').value)     || 1.0;
+      const T    = parseFloat($('inT').value)     || 1.0;
+      const CA   = parseFloat($('inCA').value)    || 0;   // mm
+      const MT   = parseFloat($('inMT').value)    || 0;   // %
+      const Tnom = parseFloat($('inTnom').value);          // mm (may be NaN)
+
+      // ── Unit conversions ──
+      const BAR_TO_PSI = 14.5038;
+      const P_psi = Pbar * BAR_TO_PSI;
+
+      // ── Intermediate values ──
+      const PD     = P_psi * D;                              // psi·in (numerator)
+      const denom  = 2 * SMYS * F * E * T;                  // psi (denominator)
+      const t_in   = PD / denom;                            // in  (hoop stress formula)
+      const t_mm   = t_in * 25.4;                           // mm
+      const t_req  = t_mm + CA;                             // mm  (+ corrosion allowance)
+      const t_nom  = t_req / (1 - MT / 100);               // mm  (/ mill tolerance)
+
+      // ── Populate intermediate table ──
+      $('ic-P').textContent    = fmt(P_psi, 2) + ' psi';
+      $('ic-D').textContent    = fmt(D, 3) + ' in';
+      $('ic-S').textContent    = SMYS.toLocaleString() + ' psi';
+      $('ic-denom').textContent = fmt(denom, 0) + ' psi';
+      $('ic-num').textContent   = fmt(PD, 2) + ' psi·in';
+      $('ic-t-in').textContent  = fmt(t_in, 5) + ' in';
+
+      // ── Populate result boxes ──
+      $('out-t-hoop').textContent = fmt(t_mm, 3);
+      $('out-t-req').textContent  = fmt(t_req, 3);
+      $('out-t-nom').textContent  = fmt(t_nom, 3);
+
+      setResult('res-hoop', null, '📐', 'pass',  '');
+      setResult('res-req',  null, '📏', 'pass',  '');
+      setResult('res-nom',  null, '🔩', 'warn',  '');
+
+      // ── Furnished thickness check ──
+      const checkBlock = $('block-check');
+      if (!isNaN(Tnom) && Tnom > 0) {
+        checkBlock.style.display = '';
+        const uc = t_nom / Tnom;            // utilisation ratio (demand / capacity)
+        $('out-uc').textContent = fmt(uc, 3);
+        if (uc <= 1.0) {
+          setResult('res-check', null, '✅', 'pass', 'ADEQUATE');
+          $('check-status').textContent = 'ADEQUATE';
+        } else {
+          setResult('res-check', null, '❌', 'fail', 'INSUFFICIENT');
+          $('check-status').textContent = 'INSUFFICIENT';
+        }
+      } else {
+        checkBlock.style.display = 'none';
+      }
+
+      // ── Build summary text ──
+      const tNomLabel = (!isNaN(Tnom) && Tnom > 0)
+        ? `  Furnished wall thickness:    ${fmt(Tnom,3)} mm\n  Utilisation ratio (t_nom/t_furn): ${fmt(t_nom/Tnom,4)} — ${t_nom<=Tnom?'ADEQUATE':'INSUFFICIENT'}\n`
+        : '';
+
+      const now = new Date().toISOString().replace('T',' ').slice(0,19)+' UTC';
+      $('summary').value =
+`═══════════════════════════════════════════════════════
+  ASME B31.8 WALL THICKNESS CALCULATION SUMMARY
+  Reference: §841.1.1, Equation (1)
+  Generated: ${now}
+═══════════════════════════════════════════════════════
+
+INPUT PARAMETERS
+  Outside diameter, D:            ${D} in
+  Internal design pressure, P:    ${Pbar} bar  (= ${fmt(P_psi,2)} psi)
+  SMYS, S:                        ${SMYS} psi
+  Design factor, F:               ${F}
+  Long. joint factor, E:          ${E}
+  Temp. derating factor, T:       ${T}
+  Corrosion allowance, CA:        ${CA} mm
+  Mill tolerance, MT:             ${MT} %
+
+INTERMEDIATE VALUES
+  P × D (numerator):              ${fmt(PD,2)} psi·in
+  2 × S × F × E × T (denom.):    ${fmt(denom,2)} psi
+  t (hoop, inches):               ${fmt(t_in,5)} in
+
+RESULTS
+  Hoop stress wall thickness, t:  ${fmt(t_mm,3)} mm   [§841.1.1 Eq.(1)]
+  Req. thickness (t + CA):        ${fmt(t_req,3)} mm
+  Min. nominal (mill tolerance):  ${fmt(t_nom,3)} mm   [÷ (1 − ${MT}%)]
+${tNomLabel}
+═══════════════════════════════════════════════════════
+  DISCLAIMER: For preliminary design only. Verify with
+  qualified engineer against current edition of B31.8.
+═══════════════════════════════════════════════════════`;
+    }
+
+    function copySummary() {
+      const el = $('summary');
+      el.select();
+      navigator.clipboard.writeText(el.value).catch(() => {
+        document.execCommand('copy');
+      });
+      // brief visual feedback
+      const btn = event.currentTarget;
+      const orig = btn.innerHTML;
+      btn.innerHTML = '✔ Copied';
+      setTimeout(() => btn.innerHTML = orig, 1500);
+    }
+
+    // Run on load with default values
+    window.addEventListener('DOMContentLoaded', calculate);
+  </script>
+
+</body>
+</html>
