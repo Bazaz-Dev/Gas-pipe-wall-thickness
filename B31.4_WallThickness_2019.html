@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASME B31.4 – Pipeline Wall Thickness Calculator</title>
+<style>
+  /* ── Design tokens ── */
+  :root {
+    --steel:    #1C2B3A;   /* deep navy — structural steel */
+    --pipe:     #2E6B9E;   /* pipeline blue — primary accent */
+    --pipe-lt:  #4A90C4;   /* lighter pipeline blue */
+    --amber:    #D4820A;   /* warning amber */
+    --pass:     #2A7A4B;   /* integrity green */
+    --fail:     #B93232;   /* rejection red */
+    --surface:  #F5F7FA;   /* page background */
+    --card:     #FFFFFF;
+    --border:   #CBD5E1;
+    --text:     #1A2233;
+    --muted:    #64748B;
+    --input-bg: #EEF5FC;   /* blue-tinted input */
+    --calc-bg:  #F0F4F0;
+    --out-bg:   #FAFFF8;
+    --mono:     'Courier New', Courier, monospace;
+    --sans:     'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--surface);
+    font-family: var(--sans);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0 0 3rem;
+  }
+
+  /* ── Header band ── */
+  .header-band {
+    background: linear-gradient(135deg, var(--steel) 0%, #243F5A 100%);
+    color: #fff;
+    padding: 1.6rem 2rem 1.4rem;
+    border-bottom: 4px solid var(--pipe);
+  }
+  .header-band .eyebrow {
+    font-size: 0.68rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--pipe-lt);
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+  }
+  .header-band h1 {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #fff;
+  }
+  .header-band .subtitle {
+    font-size: 0.8rem;
+    color: #A8C4DC;
+    margin-top: 0.4rem;
+    line-height: 1.5;
+  }
+  .code-badge {
+    display: inline-block;
+    background: var(--pipe);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.55rem;
+    border-radius: 3px;
+    margin-top: 0.75rem;
+  }
+
+  /* ── Layout wrapper ── */
+  .wrapper {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 1.5rem 1rem 0;
+    display: grid;
+    gap: 1.2rem;
+  }
+
+  /* ── Section cards ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 1.1rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+  .card-header.input-hdr  { background: #DDF0FF; color: var(--pipe); }
+  .card-header.calc-hdr   { background: #E8F3E8; color: var(--pass); }
+  .card-header.output-hdr { background: #FFF8E6; color: var(--amber); }
+
+  .card-header svg { flex-shrink: 0; }
+
+  /* ── Input grid ── */
+  .input-grid {
+    display: grid;
+    grid-template-columns: minmax(220px,1.8fr) minmax(100px,0.8fr) 1fr;
+    gap: 0;
+    background: var(--input-bg);
+  }
+  .input-grid .col-head {
+    padding: 0.45rem 0.9rem;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: #E4EFF9;
+    border-bottom: 1px solid var(--border);
+  }
+  .input-grid .row {
+    display: contents;
+  }
+  .input-grid .row > * {
+    padding: 0.55rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.82rem;
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+  }
+  .input-grid .row:last-child > * { border-bottom: none; }
+  .input-grid .row .label { color: var(--text); font-weight: 500; }
+  .input-grid .row .ctrl  { background: #fff; border-left: 1px solid var(--border); }
+  .input-grid .row .hint  { background: #F0F6FD; border-left: 1px solid var(--border); color: var(--muted); font-size: 0.75rem; }
+
+  input[type="text"], input[type="number"], select {
+    width: 100%;
+    padding: 0.38rem 0.55rem;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    font-size: 0.82rem;
+    font-family: var(--sans);
+    color: var(--text);
+    background: #fff;
+    transition: border-color 0.15s;
+  }
+  input[type="text"]:focus,
+  input[type="number"]:focus,
+  select:focus {
+    outline: none;
+    border-color: var(--pipe);
+    box-shadow: 0 0 0 3px rgba(46,107,158,0.15);
+  }
+  input.invalid { border-color: var(--fail); background: #FFF5F5; }
+  input.invalid:focus { box-shadow: 0 0 0 3px rgba(185,50,50,0.15); }
+
+  /* ── Clause tags ── */
+  .clause {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 700;
+    background: var(--pipe);
+    color: #fff;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    margin-left: 0.4rem;
+    letter-spacing: 0.04em;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .clause.tbl { background: var(--amber); }
+
+  /* ── Calculate action row ── */
+  .action-row {
+    padding: 0.9rem 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: var(--calc-bg);
+  }
+  .btn-calc {
+    padding: 0.55rem 1.6rem;
+    background: var(--pipe);
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: background 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .btn-calc:hover  { background: var(--pipe-lt); }
+  .btn-calc:active { transform: scale(0.97); }
+
+  .btn-copy {
+    padding: 0.52rem 1.1rem;
+    background: transparent;
+    color: var(--pipe);
+    border: 1.5px solid var(--pipe);
+    border-radius: 5px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-copy:hover { background: #DDF0FF; }
+
+  .btn-reset {
+    padding: 0.52rem 1.1rem;
+    background: transparent;
+    color: var(--muted);
+    border: 1.5px solid var(--border);
+    border-radius: 5px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+    margin-left: auto;
+  }
+  .btn-reset:hover { background: #F1F5F9; }
+
+  /* ── Output section ── */
+  .out-grid {
+    display: grid;
+    grid-template-columns: 1.8fr 0.8fr 1fr;
+    background: var(--out-bg);
+  }
+  .out-grid .col-head {
+    padding: 0.45rem 0.9rem;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: #FFF3D6;
+    border-bottom: 1px solid var(--border);
+  }
+  .out-grid .out-label {
+    padding: 0.65rem 0.9rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    border-bottom: 1px solid var(--border);
+  }
+  .out-grid .out-value {
+    padding: 0.65rem 0.9rem;
+    border-left: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .out-grid .out-ref {
+    padding: 0.65rem 0.9rem;
+    border-left: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .out-grid:not(.has-result) .out-value input { color: var(--muted); }
+
+  #WT {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--pass);
+    border: none;
+    background: transparent;
+    width: 100%;
+    font-family: var(--mono);
+  }
+
+  /* ── Equation display ── */
+  .equation-box {
+    margin: 0;
+    padding: 0.8rem 1.1rem;
+    background: #F0F4F0;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.9;
+  }
+  .equation-box .eq-label {
+    font-family: var(--sans);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--pass);
+    margin-bottom: 0.35rem;
+    display: block;
+  }
+
+  /* ── Report textarea ── */
+  .report-wrap {
+    padding: 0.8rem 1.1rem 1.1rem;
+    background: var(--out-bg);
+    border-top: 1px solid var(--border);
+  }
+  .report-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.45rem;
+  }
+  #txtResult {
+    width: 100%;
+    height: 13.5rem;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    line-height: 1.65;
+    padding: 0.65rem 0.8rem;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    background: #fff;
+    color: var(--text);
+    resize: vertical;
+  }
+  #txtResult:focus { outline: none; border-color: var(--pipe); }
+
+  /* ── Toast notification ── */
+  #toast {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    background: var(--pass);
+    color: #fff;
+    padding: 0.65rem 1.1rem;
+    border-radius: 5px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+    transform: translateY(120%);
+    opacity: 0;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+    z-index: 999;
+    pointer-events: none;
+  }
+  #toast.show {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  #toast.error { background: var(--fail); }
+
+  /* ── Error message ── */
+  .error-msg {
+    display: none;
+    font-size: 0.72rem;
+    color: var(--fail);
+    margin-top: 0.2rem;
+    font-weight: 500;
+  }
+
+  /* ── Validation inline status ── */
+  .status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--border);
+    margin-right: 0.35rem;
+  }
+  .status-dot.ok   { background: var(--pass); }
+  .status-dot.err  { background: var(--fail); }
+
+  /* ── Formula derivation note ── */
+  .formula-note {
+    padding: 0.85rem 1.1rem;
+    background: #F5F9FF;
+    border-top: 1px solid var(--border);
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .formula-note strong { color: var(--text); }
+
+  /* ── Unit conversion note ── */
+  .conv-note {
+    padding: 0.7rem 1.1rem;
+    background: #FFFBF0;
+    border-top: 1px solid var(--border);
+    font-size: 0.73rem;
+    color: var(--muted);
+    font-family: var(--mono);
+    line-height: 1.7;
+  }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    font-size: 0.68rem;
+    color: var(--muted);
+    margin-top: 1.5rem;
+    padding: 0 1rem;
+    line-height: 1.7;
+  }
+  .footer a { color: var(--pipe); text-decoration: none; }
+  .footer a:hover { text-decoration: underline; }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .input-grid,
+    .out-grid {
+      grid-template-columns: 1fr;
+    }
+    .input-grid .col-head,
+    .out-grid .col-head { display: none; }
+    .input-grid .row .ctrl,
+    .input-grid .row .hint,
+    .out-grid .out-value,
+    .out-grid .out-ref {
+      border-left: none;
+    }
+    .input-grid .row .label::after { content: ':'; }
+    .action-row { flex-wrap: wrap; }
+    .btn-reset { margin-left: 0; }
+  }
+
+  @media print {
+    .btn-calc, .btn-copy, .btn-reset { display: none; }
+    body { background: #fff; }
+    .card { box-shadow: none; border: 1px solid #ccc; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════════════ HEADER ══════════════ -->
+<div class="header-band">
+  <div class="eyebrow">Pipeline Integrity · Wall Thickness Design</div>
+  <h1>Onshore Liquid Pipeline — Minimum Wall Thickness</h1>
+  <p class="subtitle">
+    Calculates the minimum required wall thickness for internal pressure containment.<br>
+    Covers metallic pipelines conveying liquid hydrocarbons and similar fluids.
+  </p>
+  <span class="code-badge">ASME B31.4 – 2019 · §&thinsp;403.2.1</span>
+</div>
+
+<!-- ══════════════ MAIN WRAPPER ══════════════ -->
+<div class="wrapper">
+
+  <!-- ── INPUT CARD ── -->
+  <div class="card">
+    <div class="card-header input-hdr">
+      <!-- Pipe icon -->
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 5h18M3 19h18M5 5v14M19 5v14"/>
+      </svg>
+      Design Input Parameters
+    </div>
+
+    <div class="input-grid">
+      <!-- Column headers -->
+      <div class="col-head">Parameter</div>
+      <div class="col-head">Value &amp; Unit</div>
+      <div class="col-head">Guidance / Code Reference</div>
+
+      <!-- OD -->
+      <div class="row">
+        <div class="label">Outer Diameter, <em>D</em></div>
+        <div class="ctrl">
+          <div>
+            <input type="number" id="OD" value="56" min="0.1" step="0.1" placeholder="e.g. 56">
+            <span style="font-size:0.72rem;color:var(--muted);margin-left:4px;">in</span>
+          </div>
+        </div>
+        <div class="hint">Nominal outer diameter in inches. Must be &gt; 0.</div>
+      </div>
+
+      <!-- Pressure -->
+      <div class="row">
+        <div class="label">Design Pressure, <em>p</em></div>
+        <div class="ctrl">
+          <div>
+            <input type="number" id="Pressure" value="100" min="0.001" step="0.1" placeholder="e.g. 100">
+            <span style="font-size:0.72rem;color:var(--muted);margin-left:4px;">bar</span>
+          </div>
+        </div>
+        <div class="hint">Net internal design pressure (internal minus external). <span class="clause">§ 401.2.2</span></div>
+      </div>
+
+      <!-- CA -->
+      <div class="row">
+        <div class="label">Corrosion Allowance, <em>CA</em></div>
+        <div class="ctrl">
+          <div>
+            <input type="number" id="CA" value="1.5" min="0" step="0.1" placeholder="e.g. 1.5">
+            <span style="font-size:0.72rem;color:var(--muted);margin-left:4px;">mm</span>
+          </div>
+        </div>
+        <div class="hint">Additional wall thickness for corrosion. Enter 0 if not applicable. <span class="clause">§ 403.2.2</span></div>
+      </div>
+
+      <!-- SMYS -->
+      <div class="row">
+        <div class="label">Yield Strength, <em>S</em>&thinsp;(SMYS)</div>
+        <div class="ctrl">
+          <div>
+            <input type="number" id="SMYS" value="70000" min="1" step="100" placeholder="e.g. 70000">
+            <span style="font-size:0.72rem;color:var(--muted);margin-left:4px;">psi</span>
+          </div>
+        </div>
+        <div class="hint">Specified Minimum Yield Strength. Apply temperature derating factor <em>T</em> if &gt; 120°C. <span class="clause">§ 403.2.1</span></div>
+      </div>
+
+      <!-- F -->
+      <div class="row">
+        <div class="label">Design Factor, <em>F</em></div>
+        <div class="ctrl">
+          <div>
+            <input type="number" id="F" value="0.72" min="0.001" max="0.72" step="0.01" placeholder="e.g. 0.72">
+            <span style="font-size:0.72rem;color:var(--muted);margin-left:4px;">—</span>
+          </div>
+        </div>
+        <div class="hint">0.72 for pipelines in Class 1 locations. Use lower values for higher-consequence areas. <span class="clause tbl">Table 403.3.1-1</span></div>
+      </div>
+
+      <!-- E -->
+      <div class="row">
+        <div class="label">Longitudinal Joint Factor, <em>E</em></div>
+        <div class="ctrl">
+          <select id="E">
+            <option value="1.0" selected>1.0 — SAW / Seamless / ERW / EFW</option>
+            <option value="0.8">0.8 — Electric Fusion Welded (certain types)</option>
+            <option value="0.7">0.7 — Electric Fusion Welded (other types)</option>
+            <option value="0.6">0.6 — Furnace Butt Welded / Continuous Welded</option>
+          </select>
+        </div>
+        <div class="hint">Weld joint efficiency factor for longitudinal seam. <span class="clause tbl">Table 403.2.1-1</span></div>
+      </div>
+    </div>
+
+    <!-- Unit conversion note -->
+    <div class="conv-note">
+      <strong style="font-family:var(--sans);font-size:0.7rem;color:var(--text);">Unit conversions applied internally:</strong><br>
+      D [in] × 25.4 → [mm] &nbsp;|&nbsp; p [bar] × 0.0145038 → [psi] &nbsp;|&nbsp; CA [mm] ÷ 25.4 → [in]
+    </div>
+  </div>
+
+  <!-- ── CALCULATE CARD ── -->
+  <div class="card">
+    <div class="card-header calc-hdr">
+      <!-- Gear icon -->
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+      Calculation — §&thinsp;403.2.1
+    </div>
+
+    <!-- Governing equation display -->
+    <div class="equation-box">
+      <span class="eq-label">Governing Equation — ASME B31.4 (2019) §&thinsp;403.2.1, Eq. (1)</span>
+      t_req  =  (p × D) / (2 × S × F × E × T)  +  CA
+      <br>
+      <span style="color:#94A3B8;">where:  p [psi] · D [in] · S [psi] · T = 1.0 (temp. derating, conservative default)</span>
+    </div>
+
+    <div class="action-row">
+      <button class="btn-calc" onclick="calculate()">
+        ▶ &nbsp;Calculate
+      </button>
+      <button class="btn-copy" onclick="copyReport()">
+        ⧉ &nbsp;Copy Report
+      </button>
+      <button class="btn-reset" onclick="resetForm()">
+        ↺ &nbsp;Reset
+      </button>
+    </div>
+
+    <!-- Formula derivation note -->
+    <div class="formula-note">
+      <strong>Note — Temperature derating factor T:</strong> Set to 1.0 (no derating) by default. For service above 120 °C, the designer shall apply the applicable derating factor per §&thinsp;403.2.1 and reduce SMYS accordingly prior to input.
+      <br><strong>Note — Mechanical allowances:</strong> Allowances for threading, grooving, and bending are not included. Add them to the computed t<sub>req</sub> where required by §&thinsp;403.2.2.
+    </div>
+  </div>
+
+  <!-- ── OUTPUT CARD ── -->
+  <div class="card">
+    <div class="card-header output-hdr">
+      <!-- Check icon -->
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      Result
+    </div>
+
+    <div class="out-grid">
+      <div class="col-head">Parameter</div>
+      <div class="col-head">Value</div>
+      <div class="col-head">Reference</div>
+
+      <div class="out-label">Minimum Required Wall Thickness, <em>t</em><sub>req</sub></div>
+      <div class="out-value">
+        <input id="WT" type="text" value="—" readonly>
+        <span style="font-size:0.72rem;color:var(--muted);margin-left:4px;">mm</span>
+      </div>
+      <div class="out-ref">§&thinsp;403.2.1 ASME B31.4 (2019)</div>
+    </div>
+
+    <!-- Calculation report -->
+    <div class="report-wrap">
+      <div class="report-label">Calculation Report (ready to copy &amp; paste)</div>
+      <textarea id="txtResult" readonly placeholder="Click ▶ Calculate to generate the calculation report …"></textarea>
+    </div>
+  </div>
+
+</div><!-- /wrapper -->
+
+<!-- ── FOOTER ── -->
+<div class="footer">
+  Written by M.B. &nbsp;·&nbsp; <a href="mailto:BazzazNobari@Yahoo.com">BazzazNobari@Yahoo.com</a>
+  &nbsp;·&nbsp; Open-source · Cross-platform (iOS · Android · Windows · macOS · Linux)
+  <br>
+  This tool is provided for informational purposes. All results shall be verified by a qualified engineer in accordance with the applicable edition of ASME B31.4.
+</div>
+
+<!-- ── TOAST ── -->
+<div id="toast"></div>
+
+
+<script>
+"use strict";
+
+// ── Defaults ──────────────────────────────────────────────
+const DEFAULTS = {
+  OD:       56,
+  Pressure: 100,
+  CA:       1.5,
+  SMYS:     70000,
+  F:        0.72
+};
+
+// ── Unit conversions ───────────────────────────────────────
+const IN_TO_MM   = 25.4;       // 1 in = 25.4 mm
+const BAR_TO_PSI = 14.5038;    // 1 bar = 14.5038 psi
+
+// ── Validation rules ───────────────────────────────────────
+const RULES = {
+  OD:       { min: 0.01,   max: Infinity, label: "Outer Diameter" },
+  Pressure: { min: 0.001,  max: Infinity, label: "Design Pressure" },
+  CA:       { min: 0,      max: Infinity, label: "Corrosion Allowance" },
+  SMYS:     { min: 1,      max: Infinity, label: "SMYS" },
+  F:        { min: 0.0001, max: 0.72,     label: "Design Factor" }
+};
+
+// ── Toast helper ───────────────────────────────────────────
+function showToast(msg, isError = false) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "show" + (isError ? " error" : "");
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => { t.className = ""; }, 3000);
+}
+
+// ── Validate a single numeric field ───────────────────────
+function validateField(id) {
+  const el  = document.getElementById(id);
+  const val = parseFloat(el.value);
+  const r   = RULES[id];
+  if (isNaN(val) || val < r.min || val > r.max) {
+    el.classList.add("invalid");
+    return null;
+  }
+  el.classList.remove("invalid");
+  return val;
+}
+
+// ── Main calculation ────────────────────────────────────────
+function calculate() {
+  // Read and validate all numeric inputs
+  const dia  = validateField("OD");
+  const p    = validateField("Pressure");
+  const ca   = validateField("CA");
+  const smys = validateField("SMYS");
+  const f    = validateField("F");
+
+  // E is a validated <select> — always valid
+  const e = parseFloat(document.getElementById("E").value);
+
+  // If any field is invalid, abort with guidance
+  if ([dia, p, ca, smys, f].some(v => v === null)) {
+    showToast("⚠ Please correct invalid inputs (highlighted in red).", true);
+    document.getElementById("WT").value = "—";
+    document.getElementById("txtResult").value = "";
+    return;
+  }
+
+  // ── Unit conversion ────────────────────────────────────
+  // Formula: t [in] = (p_psi × D_in) / (2 × S_psi × F × E × T) + CA_in
+  // T = 1.0 (temperature derating, conservative default)
+  const T       = 1.0;
+  const p_psi   = p   * BAR_TO_PSI;   // bar → psi
+  const ca_in   = ca  / IN_TO_MM;     // mm  → in
+
+  // ASME B31.4 §403.2.1 Eq.(1) — all in consistent psi / inch units
+  const t_in    = (p_psi * dia) / (2.0 * smys * f * e * T) + ca_in;
+  const t_mm    = t_in * IN_TO_MM;    // → mm for output
+
+  // ── Display result ─────────────────────────────────────
+  const wtEl = document.getElementById("WT");
+  wtEl.value = t_mm.toFixed(3);
+
+  // ── Build calculation report ───────────────────────────
+  const ts = new Date().toLocaleString("en-GB", {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit"
+  });
+
+  const eLabel = document.getElementById("E").options[document.getElementById("E").selectedIndex].text;
+
+  const report =
+`================================================================
+ PIPELINE WALL THICKNESS CALCULATION
+ Code: ASME B31.4 – 2019
+ Reference: Section 403.2.1, Equation (1)
+ Date: ${ts}
+================================================================
+
+INPUT PARAMETERS
+  Outer Diameter            D  = ${dia.toFixed(3)} in  (${(dia * IN_TO_MM).toFixed(2)} mm)
+  Design Pressure           p  = ${p.toFixed(3)} bar  (${p_psi.toFixed(3)} psi)
+  Corrosion Allowance       CA = ${ca.toFixed(3)} mm  (${ca_in.toFixed(5)} in)
+  SMYS                      S  = ${smys.toFixed(0)} psi
+  Design Factor             F  = ${f.toFixed(3)}
+  Longitudinal Joint Factor E  = ${e.toFixed(1)}  [${eLabel.split("—")[0].trim()}]
+  Temp. Derating Factor     T  = ${T.toFixed(1)}  (conservative default; verify if T > 120 °C)
+
+GOVERNING EQUATION — §403.2.1 Eq.(1)
+  t_req = (p × D) / (2 × S × F × E × T) + CA
+
+CALCULATION (all values in psi and inches)
+  t_req = (${p_psi.toFixed(3)} × ${dia.toFixed(3)}) / (2 × ${smys} × ${f} × ${e} × ${T}) + ${ca_in.toFixed(5)}
+        = ${(p_psi * dia).toFixed(4)} / ${(2 * smys * f * e * T).toFixed(4)} + ${ca_in.toFixed(5)}
+        = ${(p_psi * dia / (2 * smys * f * e * T)).toFixed(5)} + ${ca_in.toFixed(5)} in
+        = ${t_in.toFixed(5)} in
+
+OUTPUT
+  Minimum Required Wall Thickness  t_req = ${t_mm.toFixed(3)} mm
+
+NOTES
+  1. Temperature derating factor T = 1.0 assumed. For service
+     above 120 °C apply ASME B31.4 §403.2.1 derating per Table 403.2.1-1.
+  2. Mechanical allowances (threading, grooving, bending) are NOT
+     included and shall be added per §403.2.2 if applicable.
+  3. Verify selected pipe schedule wall thickness ≥ t_req.
+================================================================
+ Tool: ASME B31.4 (2019) Wall Thickness Calculator
+ Author: M.B.  |  BazzazNobari@Yahoo.com
+ Open-source · Cross-platform
+================================================================`;
+
+  document.getElementById("txtResult").value = report;
+}
+
+// ── Copy report to clipboard ───────────────────────────────
+function copyReport() {
+  const txt = document.getElementById("txtResult").value.trim();
+  if (!txt) {
+    showToast("Nothing to copy — run the calculation first.", true);
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt)
+      .then(() => showToast("✔ Calculation report copied to clipboard."))
+      .catch(() => fallbackCopy(txt));
+  } else {
+    fallbackCopy(txt);
+  }
+}
+
+function fallbackCopy(txt) {
+  const ta = document.getElementById("txtResult");
+  ta.select();
+  ta.setSelectionRange(0, 99999);
+  try {
+    document.execCommand("copy");
+    showToast("✔ Report copied to clipboard (fallback mode).");
+  } catch {
+    showToast("⚠ Copy not supported — please select and copy manually.", true);
+  }
+}
+
+// ── Reset form ─────────────────────────────────────────────
+function resetForm() {
+  for (const [id, val] of Object.entries(DEFAULTS)) {
+    const el = document.getElementById(id);
+    if (el) { el.value = val; el.classList.remove("invalid"); }
+  }
+  document.getElementById("E").value = "1.0";
+  document.getElementById("WT").value = "—";
+  document.getElementById("txtResult").value = "";
+}
+
+// ── Live validation on blur ────────────────────────────────
+Object.keys(RULES).forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("blur", () => validateField(id));
+});
+
+// ── Allow Enter key to calculate ──────────────────────────
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.tagName !== "SELECT") calculate();
+});
+</script>
+
+</body>
+</html>
